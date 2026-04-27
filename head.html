@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de Escalonamento</title>
+
+
+<link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+
+    <div class="card">
+        <h2>Calculadora de Escalonamento</h2>
+        
+        <div class="config-area">
+            <label>Variáveis (N): 
+                <input type="number" id="n-vars" value="3" min="1">
+            </label>
+            <label>Equações (M): 
+                <input type="number" id="m-eqs" value="3" min="1">
+            </label>
+            <button onclick="gerarMatriz()">Criar Matriz</button>
+        </div>
+
+        <div id="matrix-container"></div>
+        
+        <button id="calc-btn" style="display:none; margin-top: 20px;" onclick="calcularSistema()">Calcular Sistema</button>
+
+        <div id="result"></div>
+    </div>
+
+    <script>
+        // Função para gerar os inputs da matriz dinamicamente
+        function gerarMatriz() {
+            const n = parseInt(document.getElementById('n-vars').value);
+            const m = parseInt(document.getElementById('m-eqs').value);
+            const container = document.getElementById('matrix-container');
+            container.innerHTML = ''; 
+
+            for (let i = 0; i < m; i++) {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'matrix-row';
+                
+                // Inputs dos coeficientes das variáveis
+                for (let j = 0; j < n; j++) {
+                    const input = document.createElement('input');
+                    input.type = 'number';
+                    input.id = `cell-${i}-${j}`;
+                    input.placeholder = `x${j+1}`;
+                    rowDiv.appendChild(input);
+                }
+                
+                // Divisor visual para os termos independentes
+                const separator = document.createElement('div');
+                separator.className = 'separator';
+                rowDiv.appendChild(separator);
+
+                // Input do resultado da equação
+                const resultInput = document.createElement('input');
+                resultInput.type = 'number';
+                resultInput.id = `cell-${i}-${n}`;
+                resultInput.placeholder = '=';
+                rowDiv.appendChild(resultInput);
+
+                container.appendChild(rowDiv);
+            }
+            
+            document.getElementById('calc-btn').style.display = 'block';
+            document.getElementById('result').style.display = 'none';
+        }
+
+        // Função principal que orquestra o cálculo
+        function calcularSistema() {
+            const n = parseInt(document.getElementById('n-vars').value);
+            const m = parseInt(document.getElementById('m-eqs').value);
+            let matriz = [];
+
+            // Ler valores do formulário
+            for (let i = 0; i < m; i++) {
+                let linha = [];
+                for (let j = 0; j <= n; j++) {
+                    let valor = parseFloat(document.getElementById(`cell-${i}-${j}`).value) || 0;
+                    linha.push(valor);
+                }
+                matriz.push(linha);
+            }
+
+            const matrizEscalonada = escalonamentoGaussJordan(matriz);
+            analisarEImprimir(matrizEscalonada, m, n);
+        }
+
+        // Transforma a matriz na Forma Escalonada Reduzida (RREF)
+        function escalonamentoGaussJordan(matriz) {
+            let m = matriz.map(linha => [...linha]); // Cópia da matriz
+            let linhas = m.length;
+            let colunas = m[0].length;
+            let pivo = 0;
+
+            for (let r = 0; r < linhas; r++) {
+                if (colunas <= pivo) return m;
+                let i = r;
+                
+                // Lida com zeros na posição do pivô (Partial Pivoting)
+                while (Math.abs(m[i][pivo]) < 1e-10) {
+                    i++;
+                    if (linhas == i) {
+                        i = r;
+                        pivo++;
+                        if (colunas == pivo) return m;
+                    }
+                }
+
+                // Troca de linhas
+                let temp = m[i];
+                m[i] = m[r];
+                m[r] = temp;
+
+                // Transforma o pivô em 1
+                let valPivo = m[r][pivo];
+                for (let j = 0; j < colunas; j++) m[r][j] /= valPivo;
+
+                // Zera as outras linhas na coluna do pivô
+                for (let i = 0; i < linhas; i++) {
+                    if (i !== r) {
+                        let fator = m[i][pivo];
+                        for (let j = 0; j < colunas; j++) m[i][j] -= fator * m[r][j];
+                    }
+                }
+                pivo++;
+            }
+            return m;
+        }
+
+        // Classifica o sistema e imprime conforme as especificações
+        function analisarEImprimir(m, linhas, nVars) {
+            let ehSI = false;
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'block';
+
+            // 1. Checagem de Sistema Impossível (SI)
+            // Se houver uma linha onde todos os coeficientes são 0, mas o resultado não é 0
+            for (let i = 0; i < linhas; i++) {
+                let tudoZero = true;
+                for (let j = 0; j < nVars; j++) {
+                    if (Math.abs(m[i][j]) > 1e-10) {
+                        tudoZero = false;
+                        break;
+                    }
+                }
+                if (tudoZero && Math.abs(m[i][nVars]) > 1e-10) {
+                    ehSI = true;
+                    break;
+                }
+            }
+
+            if (ehSI) {
+                resultDiv.innerHTML = "<div class='solution-item'><strong>Classificação:</strong> Sistema Impossível (SI)</div>" +
+                                      "<div class='solution-item'><strong>Resultado:</strong> Sem resposta.</div>";
+                return;
+            }
+
+            // 2. Localização dos pivôs para checar SPD ou SPI
+            let pivos = new Array(nVars).fill(-1);
+            let rank = 0;
+            
+            for (let i = 0; i < linhas; i++) {
+                for (let j = 0; j < nVars; j++) {
+                    if (Math.abs(m[i][j]) > 1e-10) {
+                        pivos[j] = i;
+                        rank++;
+                        break;
+                    }
+                }
+            }
+
+            // 3. Apresentação das Respostas
+            if (rank === nVars) {
+                // SPD (Possui 1 única solução)
+                let solucao = [];
+                for (let j = 0; j < nVars; j++) {
+                    solucao.push(parseFloat(m[pivos[j]][nVars].toFixed(4)));
+                }
+                resultDiv.innerHTML = `<div class='solution-item'><strong>Classificação:</strong> Sistema Possível e Determinado (SPD)</div>
+                                       <div class='solution-item'><strong>1 Resposta (Única):</strong> ( ${solucao.join(', ')} )</div>`;
+            } else {
+                // SPI (Infinitas soluções - Fornecendo as 2 solicitadas)
+                // Para gerar 2 soluções diferentes, atribuímos valores arbitrários (0 e 1) às variáveis livres.
+                let sol1 = gerarSolucaoSPI(m, pivos, nVars, 0);
+                let sol2 = gerarSolucaoSPI(m, pivos, nVars, 1);
+                
+                resultDiv.innerHTML = `<div class='solution-item'><strong>Classificação:</strong> Sistema Possível e Indeterminado (SPI)</div>
+                                       <div class='solution-item'><strong>Resposta 1 (assumindo variáveis livres = 0):</strong> ( ${sol1.join(', ')} )</div>
+                                       <div class='solution-item'><strong>Resposta 2 (assumindo variáveis livres = 1):</strong> ( ${sol2.join(', ')} )</div>`;
+            }
+        }
+
+        // Função de apoio para deduzir soluções baseadas nas variáveis livres (apenas para SPI)
+        function gerarSolucaoSPI(m, pivos, nVars, valorVariavelLivre) {
+            let sol = new Array(nVars).fill(valorVariavelLivre);
+            
+            // Resolve de baixo para cima as variáveis básicas baseadas nas livres
+            for (let j = nVars - 1; j >= 0; j--) {
+                if (pivos[j] !== -1) {
+                    let linha = pivos[j];
+                    let valor = m[linha][nVars];
+                    for (let k = j + 1; k < nVars; k++) {
+                        valor -= m[linha][k] * sol[k];
+                    }
+                    sol[j] = valor;
+                }
+            }
+            return sol.map(v => parseFloat(v.toFixed(4))); 
+        }
+    </script>
+</body>
+</html>
